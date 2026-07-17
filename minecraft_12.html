@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>브라우저 마인크래프트</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; }
+  #game { width: 100%; height: 100%; display: block; }
+
+  #crosshair { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); pointer-events: none; z-index: 10; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,0.85); }
+  #crosshair::before { width: 2px; height: 18px; left: -1px; top: -9px; }
+  #crosshair::after { width: 18px; height: 2px; left: -9px; top: -1px; }
+
+  #hud { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 10; pointer-events: none; display: none; flex-direction: column; align-items: center; gap: 5px; }
+  #bubbles { display: flex; gap: 2px; height: 14px; }
+  #bubbles span { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #dff2ff, #6fb6e8 65%, #3a7fb5); border: 1px solid rgba(0,0,60,0.4); }
+  #statsRow { display: flex; gap: 28px; align-items: center; }
+  #hearts, #hunger { display: flex; gap: 2px; height: 16px; }
+  #hearts img, #hunger img { width: 16px; height: 16px; image-rendering: pixelated; }
+  #armorLine { color: #dfe9ff; font-size: 12px; text-shadow: 1px 1px 2px #000; min-height: 15px; }
+  #hotbar { display: flex; gap: 4px; }
+  .slot { width: 52px; height: 52px; border: 3px solid rgba(0,0,0,0.6); background-color: rgba(60,60,60,0.65); border-radius: 4px; position: relative; background-size: cover; image-rendering: pixelated; }
+  .slot.active { border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.6); }
+  .slot .num { position: absolute; top: 1px; left: 4px; color: #fff; font-size: 11px; text-shadow: 1px 1px 2px #000; font-weight: bold; }
+  .slot .name { position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; color: #fff; font-size: 9px; text-shadow: 1px 1px 2px #000; }
+
+  #overlay { position: fixed; inset: 0; z-index: 100; background: rgba(10,15,30,0.85); backdrop-filter: blur(4px); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; cursor: pointer; text-align: center; }
+  #overlay h1 { font-size: 42px; margin-bottom: 8px; letter-spacing: 2px; color: #7ec850; text-shadow: 3px 3px 0 #2a4d1a, 5px 5px 12px rgba(0,0,0,0.8); }
+  #overlay .sub { font-size: 15px; color: #aac; margin-bottom: 22px; }
+  #overlay .controls { background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 16px 30px; line-height: 1.9; font-size: 14px; }
+  #overlay .controls b { color: #ffd54f; display: inline-block; min-width: 120px; text-align: right; margin-right: 14px; }
+  #overlay .start { margin-top: 22px; font-size: 20px; color: #7ec850; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  #inv { position: fixed; inset: 0; z-index: 90; background: rgba(10,10,20,0.75); display: none; align-items: center; justify-content: center; }
+  #inv .panel { background: rgba(40,40,48,0.96); border: 2px solid #666; border-radius: 10px; padding: 16px 20px; width: 640px; max-height: 86vh; overflow-y: auto; }
+  #inv h2 { color: #fff; font-size: 16px; margin: 8px 0; }
+  #inv .grid { display: grid; grid-template-columns: repeat(8, 64px); gap: 7px; min-height: 64px; }
+  #inv .item { width: 64px; height: 64px; border: 2px solid #222; border-radius: 6px; background-color: #555; background-size: cover; image-rendering: pixelated; cursor: pointer; position: relative; }
+  #inv .item:hover { border-color: #fff; }
+  #inv .item span { position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; color: #fff; font-size: 9px; text-shadow: 1px 1px 2px #000; }
+  #inv .item b { position: absolute; top: 1px; right: 4px; color: #ffd54f; font-size: 12px; text-shadow: 1px 1px 2px #000; }
+  #inv .hint { color: #aaa; font-size: 12px; text-align: center; margin-top: 10px; }
+  #recipeList { display: flex; flex-direction: column; gap: 4px; }
+  .recipe { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.25); border-radius: 6px; padding: 5px 10px; }
+  .recipe.off { opacity: 0.45; }
+  .recipe .ric { width: 30px; height: 30px; background-size: cover; image-rendering: pixelated; border-radius: 4px; border: 1px solid #222; flex: none; }
+  .recipe .rtxt { color: #ddd; font-size: 13px; flex: 1; }
+  .recipe .rtxt b { color: #7ec850; }
+  .recipe button { background: #5a8f3c; color: #fff; border: none; border-radius: 5px; padding: 5px 14px; cursor: pointer; font-size: 13px; }
+  .recipe button:hover:not(:disabled) { background: #6fae4b; }
+  .recipe button:disabled { background: #555; cursor: default; }
+  .slot .cnt { position: absolute; top: 13px; right: 3px; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px #000; }
+
+  #mineBar { position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); width: 96px; height: 8px; background: rgba(0,0,0,0.55); border-radius: 4px; display: none; z-index: 10; overflow: hidden; }
+  #mineBar i { display: block; height: 100%; width: 0%; background: #7ec850; }
+
+  #damage { position: fixed; inset: 0; z-index: 50; pointer-events: none; box-shadow: inset 0 0 120px 40px rgba(200,0,0,0.75); opacity: 0; transition: opacity 0.4s; }
+  #death { position: fixed; inset: 0; z-index: 95; background: rgba(120,0,0,0.55); display: none; align-items: center; justify-content: center; flex-direction: column; color: #fff; }
+  #death h1 { font-size: 44px; text-shadow: 2px 2px 6px #000; margin-bottom: 10px; }
+
+  #info { position: fixed; top: 10px; left: 10px; color: #fff; font-size: 12px; text-shadow: 1px 1px 2px #000; z-index: 10; pointer-events: none; opacity: 0.85; display: none; line-height: 1.6; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="crosshair" style="display:none"></div>
+<div id="damage"></div>
+<div id="info"></div>
+
+<div id="hud">
+  <div id="bubbles"></div>
+  <div id="armorLine"></div>
+  <div id="statsRow"><div id="hearts"></div><div id="hunger"></div></div>
+  <div id="hotbar"></div>
+</div>
+
+<div id="mineBar"><i></i></div>
+
+<div id="inv">
+  <div class="panel">
+    <h2>🎒 소지품</h2>
+    <div class="grid" id="invGrid"></div>
+    <h2>🛠 조합</h2>
+    <div id="recipeList"></div>
+    <div class="hint">아이템 클릭: 현재 핫바 칸에 배치 · E 또는 ESC로 닫기</div>
+  </div>
+</div>
+
+<div id="death"><h1>죽었습니다!</h1><div>아이템을 모두 잃었습니다 · 잠시 후 리스폰됩니다...</div></div>
+
+<div id="overlay">
+  <h1>⛏ MINECRAFT</h1>
+  <div class="sub">야생 모드 · 바이옴 · 동굴 · 조합 · 좀비 & 스켈레톤 · 야간투시 기본</div>
+  <div class="controls">
+    <div><b>W A S D</b>이동 · <b style="min-width:auto">Shift</b> 달리기</div>
+    <div><b>스페이스</b>점프 / 수영</div>
+    <div><b>좌클릭 꾹</b>채굴 (아이템 획득) / 공격</div>
+    <div><b>마우스 우클릭</b>블록 설치 · 음식 먹기</div>
+    <div><b>E</b>인벤토리 · 조합 · 갑옷 장착</div>
+    <div><b>1 ~ 9 / 휠</b>핫바 선택 · <b style="min-width:auto">ESC</b> 마우스 해제</div>
+  </div>
+  <div class="start">▶ 클릭해서 시작 — 맨손으로 나무부터 캐세요!</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// ============================================================
+// 블록 정의
+// ============================================================
+const AIR=0, GRASS=1, DIRT=2, STONE=3, SAND=4, LOG=5, LEAVES=6, PLANK=7,
+      GLASS=8, BRICK=9, WATER=10, SNOW=11, CACTUS=12, GLOWSTONE=13,
+      DEEPSLATE=14, COAL_ORE=15, IRON_ORE=16, DIAMOND_ORE=17,
+      FLOWER_R=18, FLOWER_Y=19, TALLGRASS=20, BEDROCK=21, GOLD_ORE=22, NETHERITE_ORE=23;
+
+const BLOCK_NAMES = {
+  [GRASS]:'잔디', [DIRT]:'흙', [STONE]:'돌', [SAND]:'모래', [LOG]:'원목',
+  [LEAVES]:'나뭇잎', [PLANK]:'판자', [GLASS]:'유리', [BRICK]:'벽돌', [WATER]:'물',
+  [SNOW]:'눈', [CACTUS]:'선인장', [GLOWSTONE]:'글로우스톤', [DEEPSLATE]:'심층암',
+  [COAL_ORE]:'석탄 광석', [IRON_ORE]:'철 광석', [DIAMOND_ORE]:'다이아 광석', [GOLD_ORE]:'금 광석', [NETHERITE_ORE]:'네더라이트 광석',
+  [FLOWER_R]:'양귀비', [FLOWER_Y]:'민들레', [TALLGRASS]:'풀', [BEDROCK]:'기반암'
+};
+const PLANTS = new Set([FLOWER_R, FLOWER_Y, TALLGRASS]);
+
+// 아이템 (블록이 아닌 것들)
+const STICK=30, WOOD_PICK=31, STONE_PICK=32, DIA_PICK=33, WOOD_SWORD=34, STONE_SWORD=35, DIA_SWORD=36,
+      IRON_PICK=37, GOLD_PICK=38;
+Object.assign(BLOCK_NAMES,{
+  [STICK]:'막대기', [WOOD_PICK]:'나무 곡괭이', [STONE_PICK]:'돌 곡괭이', [DIA_PICK]:'다이아 곡괭이',
+  [IRON_PICK]:'철 곡괭이', [GOLD_PICK]:'금 곡괭이',
+  [WOOD_SWORD]:'나무 검', [STONE_SWORD]:'돌 검', [DIA_SWORD]:'다이아 검'
+});
+// pick: 채굴 속도 배수(돌 계열, 낮을수록 빠름), atk: 공격력
+const TOOLS={
+  [WOOD_PICK]:{pick:0.4,atk:2}, [STONE_PICK]:{pick:0.25,atk:2}, [IRON_PICK]:{pick:0.16,atk:3},
+  [GOLD_PICK]:{pick:0.08,atk:2}, [DIA_PICK]:{pick:0.12,atk:3},
+  [WOOD_SWORD]:{atk:3}, [STONE_SWORD]:{atk:4}, [DIA_SWORD]:{atk:6}, [STICK]:{atk:1}
+};
+// 음식 & 갑옷
+const PORK=40, BEEF=41, MUTTON=42, CHICK_MEAT=43,
+      GOLD_ARMOR=44, IRON_ARMOR=45, DIA_ARMOR=46, NETH_ARMOR=47;
+Object.assign(BLOCK_NAMES,{
+  [PORK]:'돼지고기', [BEEF]:'소고기', [MUTTON]:'양고기', [CHICK_MEAT]:'닭고기',
+  [GOLD_ARMOR]:'금 갑옷', [IRON_ARMOR]:'철 갑옷', [DIA_ARMOR]:'다이아 갑옷', [NETH_ARMOR]:'네더라이트 갑옷'
+});
+const FOOD_DEF={[PORK]:4,[BEEF]:4,[MUTTON]:3,[CHICK_MEAT]:2};      // 회복량 (drumstick 단위 x2)
+const ARMOR_DEF={[GOLD_ARMOR]:3,[IRON_ARMOR]:5,[DIA_ARMOR]:10,[NETH_ARMOR]:20}; // 방어도 (1당 피해 4% 감소)
+const MEAT_OF={pig:PORK,cow:BEEF,sheep:MUTTON,chicken:CHICK_MEAT};
+const isBlockItem=t=>t!==null&&t!==undefined&&t<30&&t!==WATER&&t!==BEDROCK;
+let HOTBAR_ITEMS = new Array(9).fill(null);
+
+function isOpaque(t){ return t!==undefined && t!==AIR && t!==WATER && t!==GLASS && !PLANTS.has(t); }
+function isSolid(t){ return t!==undefined && t!==AIR && t!==WATER && !PLANTS.has(t); }
+
+// ============================================================
+// 픽셀 텍스처
+// ============================================================
+function makeTexture(painter){
+  const c=document.createElement('canvas'); c.width=16; c.height=16;
+  const ctx=c.getContext('2d'); painter(ctx);
+  const tex=new THREE.CanvasTexture(c);
+  tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter;
+  return tex;
+}
+function noisyFill(ctx, colors){
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    ctx.fillStyle=colors[(Math.random()*colors.length)|0]; ctx.fillRect(x,y,1,1);
+  }
+}
+function orePainter(color){
+  return ctx=>{
+    noisyFill(ctx,['#8a8a8a','#7d7d7d','#949494','#717171']);
+    ctx.fillStyle=color;
+    for(let i=0;i<5;i++){
+      const x=1+(Math.random()*12)|0, y=1+(Math.random()*12)|0;
+      ctx.fillRect(x,y,2,2); if(Math.random()<0.5) ctx.fillRect(x+1,y-1,1,1);
+    }
+  };
+}
+const T={};
+T.grassTop=makeTexture(ctx=>noisyFill(ctx,['#5db93e','#54ad38','#67c447','#4fa334']));
+T.grassSide=makeTexture(ctx=>{
+  noisyFill(ctx,['#8b5a2b','#7d512a','#96632f','#6f4823']);
+  for(let x=0;x<16;x++){ const d=3+((Math.random()*2)|0);
+    for(let y=0;y<d;y++){ ctx.fillStyle=['#5db93e','#54ad38','#67c447'][(Math.random()*3)|0]; ctx.fillRect(x,y,1,1); } }
+});
+T.dirt=makeTexture(ctx=>noisyFill(ctx,['#8b5a2b','#7d512a','#96632f','#6f4823']));
+T.stone=makeTexture(ctx=>noisyFill(ctx,['#8a8a8a','#7d7d7d','#949494','#717171']));
+T.deepslate=makeTexture(ctx=>{
+  noisyFill(ctx,['#46464e','#3d3d43','#50505a','#38383e']);
+  ctx.fillStyle='#2e2e33'; for(let x=0;x<16;x+=4) ctx.fillRect(x,0,1,16);
+});
+T.sand=makeTexture(ctx=>noisyFill(ctx,['#e6d9a8','#dccf9c','#efe2b3','#d4c48e']));
+T.snow=makeTexture(ctx=>noisyFill(ctx,['#f6fbff','#eef5fb','#ffffff','#e6eef6']));
+T.logSide=makeTexture(ctx=>{
+  for(let x=0;x<16;x++){ const base=(x%4===0)?'#4a3218':'#6b4a26';
+    for(let y=0;y<16;y++){ ctx.fillStyle=Math.random()<0.15?'#5a3d1e':base; ctx.fillRect(x,y,1,1); } }
+});
+T.logTop=makeTexture(ctx=>{
+  noisyFill(ctx,['#6b4a26','#75522b']);
+  ctx.strokeStyle='#4a3218'; for(let r=2;r<=7;r+=2) ctx.strokeRect(8-r,8-r,r*2,r*2);
+});
+T.leaves=makeTexture(ctx=>noisyFill(ctx,['#2d7a1e','#256819','#358c25','#1f5a14','#2d7a1e']));
+T.plank=makeTexture(ctx=>{
+  noisyFill(ctx,['#b8945f','#ac8a56','#c29d66']);
+  ctx.fillStyle='#8a6a3e'; for(let y=3;y<16;y+=4) ctx.fillRect(0,y,16,1);
+});
+T.glass=makeTexture(ctx=>{
+  ctx.fillStyle='rgba(200,230,255,0.25)'; ctx.fillRect(0,0,16,16);
+  ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.fillRect(2,2,1,6); ctx.fillRect(3,2,1,3);
+  ctx.strokeStyle='rgba(160,200,230,0.9)'; ctx.strokeRect(0.5,0.5,15,15);
+});
+T.brick=makeTexture(ctx=>{
+  ctx.fillStyle='#9e4638'; ctx.fillRect(0,0,16,16);
+  ctx.fillStyle='#b85546';
+  for(let row=0;row<4;row++){ const off=(row%2)*4;
+    for(let col=-1;col<3;col++) ctx.fillRect(col*8+off+1,row*4+1,6,2); }
+});
+T.water=makeTexture(ctx=>noisyFill(ctx,['#3d6edb','#3564c9','#4577e3','#2f5cbf']));
+T.cactus=makeTexture(ctx=>{
+  noisyFill(ctx,['#3a7d2c','#347226','#428a33']);
+  ctx.fillStyle='#2b5e20'; for(let x=2;x<16;x+=4) ctx.fillRect(x,0,1,16);
+  ctx.fillStyle='#bfe8ae'; for(let i=0;i<6;i++) ctx.fillRect((Math.random()*15)|0,(Math.random()*15)|0,1,1);
+});
+T.glowstone=makeTexture(ctx=>{
+  noisyFill(ctx,['#b98a3e','#a87c36','#c69647']);
+  ctx.fillStyle='#ffd97a';
+  for(let i=0;i<7;i++){ ctx.fillRect(1+(Math.random()*12)|0,1+(Math.random()*12)|0,2,2); }
+  ctx.fillStyle='#fff0c0'; for(let i=0;i<4;i++) ctx.fillRect((Math.random()*14)|0,(Math.random()*14)|0,1,1);
+});
+T.coal=makeTexture(orePainter('#2a2a2a'));
+T.iron=makeTexture(orePainter('#d8af93'));
+T.diamond=makeTexture(orePainter('#63e8e0'));
+T.gold=makeTexture(orePainter('#f0c944'));
+T.netherite=makeTexture(ctx=>{
+  noisyFill(ctx,['#3a2f2a','#332925','#423630','#2c231f']);
+  ctx.fillStyle='#8a6a50';
+  for(let i=0;i<4;i++){
+    const x=1+(Math.random()*11)|0, y=2+(Math.random()*11)|0;
+    ctx.fillRect(x,y,3,1); ctx.fillRect(x+1,y+1,2,1);
+  }
+  ctx.fillStyle='#b08a62'; for(let i=0;i<3;i++) ctx.fillRect(1+(Math.random()*13)|0,1+(Math.random()*13)|0,1,1);
+});
+// 고기 아이콘
+function meatPainter(main,shade){
+  return ctx=>{
+    ctx.clearRect(0,0,16,16);
+    ctx.fillStyle=main; ctx.fillRect(6,2,7,7); ctx.fillRect(5,3,9,5);
+    ctx.fillStyle=shade; ctx.fillRect(7,3,4,3);
+    ctx.fillStyle='#f2ead8'; ctx.fillRect(4,9,3,3); ctx.fillRect(2,11,3,3);   // 뼈
+    ctx.fillStyle='#d9cfc0'; ctx.fillRect(3,12,1,1);
+  };
+}
+T.pork=makeTexture(meatPainter('#e8a0a0','#f4c1c1'));
+T.beef=makeTexture(meatPainter('#a83c2c','#cf6a58'));
+T.mutton=makeTexture(meatPainter('#c65545','#e08573'));
+T.chickMeat=makeTexture(meatPainter('#e9c98f','#f6e3c0'));
+// 갑옷 아이콘
+function armorPainter(c1,c2){
+  return ctx=>{
+    ctx.clearRect(0,0,16,16);
+    ctx.fillStyle=c1;
+    ctx.fillRect(1,3,4,4); ctx.fillRect(11,3,4,4);   // 어깨
+    ctx.fillRect(3,4,10,10);                          // 몸통
+    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fillRect(6,3,4,2);   // 목
+    ctx.fillStyle=c2; ctx.fillRect(4,8,2,4); ctx.fillRect(10,8,2,4);
+  };
+}
+T.goldArmor=makeTexture(armorPainter('#f5c842','#c99a1e'));
+T.ironArmor=makeTexture(armorPainter('#dcdcdc','#a8a8a8'));
+T.diaArmor=makeTexture(armorPainter('#4de0d8','#2aa8a0'));
+T.nethArmor=makeTexture(armorPainter('#5a4a4e','#3a2f33'));
+T.bedrock=makeTexture(ctx=>noisyFill(ctx,['#333','#222','#444','#1a1a1a']));
+function plantPainter(petal, isGrass){
+  return ctx=>{
+    ctx.clearRect(0,0,16,16);
+    if(isGrass){
+      ctx.fillStyle='#4fa334';
+      for(let i=0;i<7;i++){ const x=2+i*2, h=6+((Math.random()*8)|0);
+        for(let y=15;y>15-h;y--){ ctx.fillRect(x+((y%3===0)?1:0)-1,y,1,1); } }
+    } else {
+      ctx.fillStyle='#3a7d2c'; for(let y=8;y<16;y++) ctx.fillRect(7,y,2,1);
+      ctx.fillRect(5,10,2,1); ctx.fillRect(9,11,2,1);
+      ctx.fillStyle=petal;
+      ctx.fillRect(5,3,6,4); ctx.fillRect(6,2,4,6); ctx.fillRect(4,4,8,2);
+      ctx.fillStyle='#3d2b12'; ctx.fillRect(7,4,2,2);
+    }
+  };
+}
+T.flowerR=makeTexture(plantPainter('#d63a2e',false));
+T.flowerY=makeTexture(plantPainter('#f5d322',false));
+T.tallgrass=makeTexture(plantPainter(null,true));
+// 도구 아이콘
+function toolPainter(kind,color){
+  return ctx=>{
+    ctx.clearRect(0,0,16,16);
+    if(kind==='stick'){
+      ctx.fillStyle='#8a5a2b'; for(let i=0;i<9;i++) ctx.fillRect(4+i,12-i,2,2);
+    } else if(kind==='pick'){
+      ctx.fillStyle='#8a5a2b'; for(let i=0;i<9;i++) ctx.fillRect(3+i,13-i,2,2);
+      ctx.fillStyle=color;
+      ctx.fillRect(6,1,8,2); ctx.fillRect(12,3,2,4); ctx.fillRect(4,2,3,2); ctx.fillRect(3,3,2,3);
+    } else if(kind==='sword'){
+      ctx.fillStyle=color; for(let i=0;i<8;i++) ctx.fillRect(6+i,9-i,2,2);
+      ctx.fillStyle='#ddd'; for(let i=0;i<8;i++) ctx.fillRect(7+i,9-i,1,1);
+      ctx.fillStyle='#5a3a1b'; ctx.fillRect(4,9,4,2); ctx.fillRect(6,11,2,2);
+      ctx.fillStyle='#8a5a2b'; ctx.fillRect(3,12,3,3);
+    }
+  };
+}
+T.stick=makeTexture(toolPainter('stick'));
+T.woodPick=makeTexture(toolPainter('pick','#9a7b4f'));
+T.stonePick=makeTexture(toolPainter('pick','#9a9a9a'));
+T.ironPick=makeTexture(toolPainter('pick','#dcdcdc'));
+T.goldPick=makeTexture(toolPainter('pick','#f5c842'));
+T.diaPick=makeTexture(toolPainter('pick','#4de0d8'));
+T.woodSword=makeTexture(toolPainter('sword','#9a7b4f'));
+T.stoneSword=makeTexture(toolPainter('sword','#9a9a9a'));
+T.diaSword=makeTexture(toolPainter('sword','#4de0d8'));
+
+function lam(tex,opts){ return new THREE.MeshLambertMaterial(Object.assign({map:tex},opts||{})); }
+function plantMat(tex){ return new THREE.MeshLambertMaterial({map:tex,transparent:true,alphaTest:0.5,side:THREE.DoubleSide}); }
+// BoxGeometry 면 순서: +x,-x,+y,-y,+z,-z
+const MATS={
+  [GRASS]:[lam(T.grassSide),lam(T.grassSide),lam(T.grassTop),lam(T.dirt),lam(T.grassSide),lam(T.grassSide)],
+  [DIRT]:lam(T.dirt), [STONE]:lam(T.stone), [SAND]:lam(T.sand),
+  [LOG]:[lam(T.logSide),lam(T.logSide),lam(T.logTop),lam(T.logTop),lam(T.logSide),lam(T.logSide)],
+  [LEAVES]:lam(T.leaves), [PLANK]:lam(T.plank),
+  [GLASS]:lam(T.glass,{transparent:true,opacity:0.45}),
+  [BRICK]:lam(T.brick),
+  [WATER]:lam(T.water,{transparent:true,opacity:0.65,depthWrite:false}),
+  [SNOW]:lam(T.snow), [CACTUS]:lam(T.cactus),
+  [GLOWSTONE]:new THREE.MeshLambertMaterial({map:T.glowstone,emissive:new THREE.Color(0xffcc66),emissiveIntensity:0.65,emissiveMap:T.glowstone}),
+  [DEEPSLATE]:lam(T.deepslate), [COAL_ORE]:lam(T.coal), [IRON_ORE]:lam(T.iron), [DIAMOND_ORE]:lam(T.diamond), [GOLD_ORE]:lam(T.gold), [NETHERITE_ORE]:lam(T.netherite),
+  [FLOWER_R]:plantMat(T.flowerR), [FLOWER_Y]:plantMat(T.flowerY), [TALLGRASS]:plantMat(T.tallgrass),
+  [BEDROCK]:lam(T.bedrock)
+};
+const THUMB={
+  [GRASS]:T.grassTop,[DIRT]:T.dirt,[STONE]:T.stone,[SAND]:T.sand,[LOG]:T.logSide,[LEAVES]:T.leaves,
+  [PLANK]:T.plank,[GLASS]:T.glass,[BRICK]:T.brick,[SNOW]:T.snow,[CACTUS]:T.cactus,[GLOWSTONE]:T.glowstone,
+  [DEEPSLATE]:T.deepslate,[COAL_ORE]:T.coal,[IRON_ORE]:T.iron,[DIAMOND_ORE]:T.diamond,[GOLD_ORE]:T.gold,
+  [FLOWER_R]:T.flowerR,[FLOWER_Y]:T.flowerY,[TALLGRASS]:T.tallgrass,
+  [STICK]:T.stick,[WOOD_PICK]:T.woodPick,[STONE_PICK]:T.stonePick,[IRON_PICK]:T.ironPick,[GOLD_PICK]:T.goldPick,[DIA_PICK]:T.diaPick,
+  [WOOD_SWORD]:T.woodSword,[STONE_SWORD]:T.stoneSword,[DIA_SWORD]:T.diaSword,
+  [NETHERITE_ORE]:T.netherite,[PORK]:T.pork,[BEEF]:T.beef,[MUTTON]:T.mutton,[CHICK_MEAT]:T.chickMeat,
+  [GOLD_ARMOR]:T.goldArmor,[IRON_ARMOR]:T.ironArmor,[DIA_ARMOR]:T.diaArmor,[NETH_ARMOR]:T.nethArmor
+};
+
+// ============================================================
+// 노이즈
+// ============================================================
+const SIZE=96, WATER_LEVEL=9;
+const seed=Math.random()*10000;
+function hash2(x,z){ let h=Math.sin(x*127.1+z*311.7+seed)*43758.5453; return h-Math.floor(h); }
+function hash3(x,y,z){ let h=Math.sin(x*127.1+y*269.5+z*311.7+seed)*43758.5453; return h-Math.floor(h); }
+function smoothNoise(x,z){
+  const xi=Math.floor(x),zi=Math.floor(z),xf=x-xi,zf=z-zi;
+  const u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf);
+  const a=hash2(xi,zi),b=hash2(xi+1,zi),c=hash2(xi,zi+1),d=hash2(xi+1,zi+1);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+}
+function fbm(x,z){ return smoothNoise(x,z)*0.55+smoothNoise(x*2.1,z*2.1)*0.28+smoothNoise(x*4.3,z*4.3)*0.17; }
+function smoothNoise3(x,y,z){
+  const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z);
+  const xf=x-xi,yf=y-yi,zf=z-zi;
+  const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),w=zf*zf*(3-2*zf);
+  const c000=hash3(xi,yi,zi),c100=hash3(xi+1,yi,zi),c010=hash3(xi,yi+1,zi),c110=hash3(xi+1,yi+1,zi);
+  const c001=hash3(xi,yi,zi+1),c101=hash3(xi+1,yi,zi+1),c011=hash3(xi,yi+1,zi+1),c111=hash3(xi+1,yi+1,zi+1);
+  const x00=c000+(c100-c000)*u, x10=c010+(c110-c010)*u, x01=c001+(c101-c001)*u, x11=c011+(c111-c011)*u;
+  const y0=x00+(x10-x00)*v, y1=x01+(x11-x01)*v;
+  return y0+(y1-y0)*w;
+}
+
+// ============================================================
+// 월드 생성 (바이옴 + 동굴 + 광석)
+// ============================================================
+const blocks=new Map();
+const key=(x,y,z)=>x+','+y+','+z;
+function getBlock(x,y,z){ return blocks.get(key(x,y,z)); }
+function setBlock(x,y,z,t){
+  if(x<0||x>=SIZE||z<0||z>=SIZE||y<0||y>60) return;
+  if(t===AIR) blocks.delete(key(x,y,z)); else blocks.set(key(x,y,z),t);
+}
+function oreType(x,y,z){
+  const r=hash3(x*1.7,y*2.3,z*1.3);
+  if(y<6 && hash3(x*5.3,y*4.1,z*6.7)>0.9955) return NETHERITE_ORE; // 최심층 극희귀
+  if(y<10 && r>0.968) return DIAMOND_ORE;                          // 다이아 듬뿍
+  if(y<12 && r>0.958 && r<=0.968) return GOLD_ORE;
+  if(r>0.935 && r<=0.958) return IRON_ORE;
+  if(r>0.895 && r<=0.935) return COAL_ORE;
+  if(hash3(x*3.1,y*1.9,z*2.7)>0.994) return GLOWSTONE; // 동굴 속 광원
+  return null;
+}
+const heights=[], biomes=[];
+for(let x=0;x<SIZE;x++){
+  heights[x]=[]; biomes[x]=[];
+  for(let z=0;z<SIZE;z++){
+    const m=fbm(x*0.012+100,z*0.012+100);       // 산 마스크
+    const temp=fbm(x*0.009+300,z*0.009-200);    // 온도
+    const veg=fbm(x*0.02-500,z*0.02+400);       // 숲
+    let h=5+fbm(x*0.045,z*0.045)*11;
+    let biome='plains';
+    if(m>0.60){ biome='mtn'; h+=(m-0.60)*62; }
+    else if(temp>0.62) biome='desert';
+    else if(veg>0.55) biome='forest';
+    h=Math.min(38,Math.floor(h));
+    heights[x][z]=h; biomes[x][z]=biome;
+    for(let y=0;y<=h;y++){
+      // 동굴 파기 (표면 아래만)
+      if(y>1 && y<h-2 && smoothNoise3(x*0.11,y*0.13,z*0.11)>0.73) continue;
+      let t;
+      if(y===0) t=BEDROCK;
+      else if(y<5) t=DEEPSLATE;
+      else if(y===h){
+        if(biome==='desert') t=SAND;
+        else if(biome==='mtn'&&h>=20) t=SNOW;
+        else if(biome==='mtn'&&h>=16) t=STONE;
+        else t=(h<=WATER_LEVEL+1)?SAND:GRASS;
+      }
+      else if(y>=h-2){
+        if(biome==='desert') t=SAND;
+        else if(biome==='mtn'&&h>=16) t=STONE;
+        else t=(h<=WATER_LEVEL+1)?SAND:DIRT;
+      }
+      else t=STONE;
+      if(t===STONE||t===DEEPSLATE){ const o=oreType(x,y,z); if(o) t=o; }
+      blocks.set(key(x,y,z),t);
+    }
+    for(let y=h+1;y<=WATER_LEVEL;y++) blocks.set(key(x,y,z),WATER);
+  }
+}
+// 나무 / 식물 / 선인장
+for(let x=3;x<SIZE-3;x++)for(let z=3;z<SIZE-3;z++){
+  const h=heights[x][z], b=biomes[x][z];
+  const top=getBlock(x,h,z);
+  if(top===undefined) continue;
+  const r=hash2(x*3.7,z*9.1);
+  if(top===GRASS){
+    const treeP=b==='forest'?0.035:(b==='plains'?0.006:0);
+    if(r<treeP){
+      const trunkH=4+((hash2(x,z)*2)|0);
+      for(let y=1;y<=trunkH;y++) setBlock(x,h+y,z,LOG);
+      const topY=h+trunkH;
+      for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=0;dy<=1;dy++){
+        if(Math.abs(dx)===2&&Math.abs(dz)===2&&dy===1) continue;
+        if(dx===0&&dz===0&&dy===0) continue;
+        if(!getBlock(x+dx,topY+dy,z+dz)) setBlock(x+dx,topY+dy,z+dz,LEAVES);
+      }
+      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+        if(Math.abs(dx)+Math.abs(dz)>1) continue;
+        if(!getBlock(x+dx,topY+2,z+dz)) setBlock(x+dx,topY+2,z+dz,LEAVES);
+      }
+    } else if(r<treeP+0.06 && !getBlock(x,h+1,z)){
+      setBlock(x,h+1,z,TALLGRASS);
+    } else if(r<treeP+0.08 && !getBlock(x,h+1,z)){
+      setBlock(x,h+1,z, hash2(x*1.3,z*4.4)<0.5?FLOWER_R:FLOWER_Y);
+    }
+  } else if(top===SAND && b==='desert' && h>WATER_LEVEL && r<0.007){
+    const ch=2+((hash2(x,z)*2)|0);
+    for(let y=1;y<=ch;y++) setBlock(x,h+y,z,CACTUS);
+  }
+}
+
+// ============================================================
+// Three.js 셋업
+// ============================================================
+const canvas=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,50,140);
+const camera=new THREE.PerspectiveCamera(72,window.innerWidth/window.innerHeight,0.1,700);
+const hemi=new THREE.HemisphereLight(0xd9ecff,0x8a7a5a,0.85);
+scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff3d6,0.85);
+sun.position.set(60,100,40); scene.add(sun);
+
+// 태양 / 달 / 별
+const sunMesh=new THREE.Mesh(new THREE.PlaneGeometry(22,22),new THREE.MeshBasicMaterial({color:0xffe066,fog:false}));
+const moonMesh=new THREE.Mesh(new THREE.PlaneGeometry(13,13),new THREE.MeshBasicMaterial({color:0xe8eeff,fog:false}));
+scene.add(sunMesh); scene.add(moonMesh);
+const starGeo=new THREE.BufferGeometry();
+{
+  const sp=new Float32Array(450*3);
+  for(let i=0;i<450;i++){
+    const a=Math.random()*Math.PI*2, e=Math.random()*Math.PI*0.5;
+    sp[i*3]=Math.cos(a)*Math.cos(e)*320; sp[i*3+1]=Math.sin(e)*320; sp[i*3+2]=Math.sin(a)*Math.cos(e)*320;
+  }
+  starGeo.setAttribute('position',new THREE.BufferAttribute(sp,3));
+}
+const starMat=new THREE.PointsMaterial({color:0xffffff,size:1.7,transparent:true,opacity:0,fog:false,sizeAttenuation:false});
+const stars=new THREE.Points(starGeo,starMat); scene.add(stars);
+
+// 구름
+const cloudMat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.85});
+const clouds=[];
+for(let i=0;i<14;i++){
+  const w=8+Math.random()*14,d=6+Math.random()*10;
+  const cloud=new THREE.Mesh(new THREE.BoxGeometry(w,1.2,d),cloudMat);
+  cloud.position.set(Math.random()*SIZE*1.6-SIZE*0.3,44+Math.random()*8,Math.random()*SIZE*1.6-SIZE*0.3);
+  scene.add(cloud); clouds.push(cloud);
+}
+
+// ============================================================
+// 월드 렌더링 (인스턴싱)
+// ============================================================
+const boxGeo=new THREE.BoxGeometry(1,1,1);
+// 십자 식물 지오메트리
+const plantGeo=new THREE.BufferGeometry();
+{
+  const pv=new Float32Array([
+    -0.5,-0.5,-0.5,  0.5,-0.5,0.5,  0.5,0.5,0.5,  -0.5,0.5,-0.5,
+    -0.5,-0.5,0.5,   0.5,-0.5,-0.5, 0.5,0.5,-0.5, -0.5,0.5,0.5 ]);
+  const uv=new Float32Array([0,0, 1,0, 1,1, 0,1,  0,0, 1,0, 1,1, 0,1]);
+  const nn=new Float32Array(24); for(let i=0;i<8;i++) nn[i*3+1]=1;
+  plantGeo.setAttribute('position',new THREE.BufferAttribute(pv,3));
+  plantGeo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  plantGeo.setAttribute('normal',new THREE.BufferAttribute(nn,3));
+  plantGeo.setIndex([0,1,2,0,2,3, 4,5,6,4,6,7]);
+}
+let instancedMeshes=[];
+const tmpMat4=new THREE.Matrix4();
+function isExposed(x,y,z,t){
+  if(PLANTS.has(t)) return true;
+  const dirs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  for(const [dx,dy,dz] of dirs){
+    const n=getBlock(x+dx,y+dy,z+dz);
+    if(t===WATER){ if(n===undefined) return true; if(n!==WATER&&!isOpaque(n)) return true; }
+    else if(!isOpaque(n)&&n!==t) return true;
+    else if(n===undefined) return true;
+  }
+  return false;
+}
+function rebuildWorld(){
+  for(const m of instancedMeshes){ scene.remove(m); m.dispose(); }
+  instancedMeshes=[];
+  const byType=new Map();
+  for(const [k,t] of blocks){
+    const [x,y,z]=k.split(',').map(Number);
+    if(!isExposed(x,y,z,t)) continue;
+    if(!byType.has(t)) byType.set(t,[]);
+    byType.get(t).push(x,y,z);
+  }
+  for(const [t,arr] of byType){
+    const count=arr.length/3;
+    const geo=PLANTS.has(t)?plantGeo:boxGeo;
+    const mesh=new THREE.InstancedMesh(geo,MATS[t],count);
+    for(let i=0;i<count;i++){
+      tmpMat4.makeTranslation(arr[i*3]+0.5,arr[i*3+1]+0.5,arr[i*3+2]+0.5);
+      mesh.setMatrixAt(i,tmpMat4);
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+    if(t===WATER||t===GLASS) mesh.renderOrder=1;
+    scene.add(mesh); instancedMeshes.push(mesh);
+  }
+}
+rebuildWorld();
+
+const hlGeo=new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002,1.002,1.002));
+const highlight=new THREE.LineSegments(hlGeo,new THREE.LineBasicMaterial({color:0x000000}));
+highlight.visible=false; scene.add(highlight);
+
+// ============================================================
+// 공용 물리
+// ============================================================
+function collidesBox(px,py,pz,half,hgt){
+  const minX=Math.floor(px-half),maxX=Math.floor(px+half);
+  const minY=Math.floor(py),maxY=Math.floor(py+hgt-0.001);
+  const minZ=Math.floor(pz-half),maxZ=Math.floor(pz+half);
+  for(let x=minX;x<=maxX;x++)for(let y=minY;y<=maxY;y++)for(let z=minZ;z<=maxZ;z++)
+    if(isSolid(getBlock(x,y,z))) return true;
+  return false;
+}
+function inWaterAt(x,y,z){ return getBlock(Math.floor(x),Math.floor(y),Math.floor(z))===WATER; }
+function surfaceY(x,z){
+  const xi=Math.floor(x),zi=Math.floor(z);
+  for(let y=45;y>=0;y--){
+    const b=getBlock(xi,y,zi);
+    if(b!==undefined&&b!==WATER&&b!==LEAVES&&b!==LOG&&!PLANTS.has(b)) return y+1;
+  }
+  return WATER_LEVEL+1;
+}
+
+// ============================================================
+// 플레이어
+// ============================================================
+const P_R=0.3,P_H=1.8,EYE=1.62,GRAVITY=-26,JUMP_V=8.0;
+const player={ pos:new THREE.Vector3(SIZE/2+0.5,0,SIZE/2+0.5), vel:new THREE.Vector3(),
+  yaw:0,pitch:-0.15,onGround:false,flying:false,hp:20,air:10,hunger:20,armor:null };
+let spawnPos=null;
+(function findSpawn(){
+  for(let r=0;r<40;r++){
+    for(let a=0;a<12;a++){
+      const x=Math.floor(SIZE/2+Math.cos(a)*r), z=Math.floor(SIZE/2+Math.sin(a)*r);
+      if(x<2||x>=SIZE-2||z<2||z>=SIZE-2) continue;
+      if(getBlock(x,heights[x][z],z)===GRASS && heights[x][z]>WATER_LEVEL){
+        spawnPos=new THREE.Vector3(x+0.5,heights[x][z]+1.01,z+0.5); return;
+      }
+    }
+  }
+  spawnPos=new THREE.Vector3(SIZE/2+0.5,40,SIZE/2+0.5);
+})();
+player.pos.copy(spawnPos);
+function headInWater(){ return inWaterAt(player.pos.x,player.pos.y+EYE,player.pos.z); }
+function bodyInWater(){ return inWaterAt(player.pos.x,player.pos.y+0.4,player.pos.z); }
+
+// ============================================================
+// 사운드 (WebAudio 신스)
+// ============================================================
+let audioCtx=null;
+function sfx(kind){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const t0=audioCtx.currentTime, g=audioCtx.createGain(); g.connect(audioCtx.destination);
+    if(kind==='break'||kind==='place'){
+      const len=0.07, buf=audioCtx.createBuffer(1,audioCtx.sampleRate*len,audioCtx.sampleRate);
+      const d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+      const src=audioCtx.createBufferSource(); src.buffer=buf;
+      const f=audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=kind==='break'?900:1600;
+      src.connect(f); f.connect(g); g.gain.setValueAtTime(0.25,t0);
+      g.gain.exponentialRampToValueAtTime(0.001,t0+len); src.start();
+    } else if(kind==='hurt'){
+      const o=audioCtx.createOscillator(); o.type='sawtooth';
+      o.frequency.setValueAtTime(160,t0); o.frequency.exponentialRampToValueAtTime(60,t0+0.18);
+      o.connect(g); g.gain.setValueAtTime(0.2,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+0.2);
+      o.start(); o.stop(t0+0.22);
+    } else if(kind==='hit'){
+      const o=audioCtx.createOscillator(); o.type='square';
+      o.frequency.setValueAtTime(320,t0); o.frequency.exponentialRampToValueAtTime(140,t0+0.08);
+      o.connect(g); g.gain.setValueAtTime(0.12,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+0.1);
+      o.start(); o.stop(t0+0.12);
+    } else if(kind==='eat'){
+      const len=0.12, buf=audioCtx.createBuffer(1,audioCtx.sampleRate*len,audioCtx.sampleRate);
+      const d=buf.getChannelData(0);
+      for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(i%800<400?1:0.3)*(1-i/d.length);
+      const src=audioCtx.createBufferSource(); src.buffer=buf;
+      const f=audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=500;
+      src.connect(f); f.connect(g); g.gain.setValueAtTime(0.3,t0);
+      g.gain.exponentialRampToValueAtTime(0.001,t0+len); src.start();
+    } else if(kind==='bow'){
+      const o=audioCtx.createOscillator(); o.type='triangle';
+      o.frequency.setValueAtTime(420,t0); o.frequency.exponentialRampToValueAtTime(160,t0+0.12);
+      o.connect(g); g.gain.setValueAtTime(0.14,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+0.13);
+      o.start(); o.stop(t0+0.14);
+    } else if(kind==='pop'){
+      const o=audioCtx.createOscillator(); o.type='sine';
+      o.frequency.setValueAtTime(500,t0); o.frequency.exponentialRampToValueAtTime(900,t0+0.06);
+      o.connect(g); g.gain.setValueAtTime(0.15,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+0.09);
+      o.start(); o.stop(t0+0.1);
+    }
+  }catch(e){}
+}
+
+// ============================================================
+// 엔티티 (동물 & 좀비)
+// ============================================================
+const entities=[];
+function colorMat(hex){ return new THREE.MeshLambertMaterial({color:hex}); }
+function box(w,h,d,mat,x,y,z){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z); return m;
+}
+const ENT_DEF={
+  pig:     {half:0.4,h:0.85,hp:3,speed:1.3,body:0xecacaa,dark:0xd88f8d},
+  sheep:   {half:0.45,h:1.1,hp:4,speed:1.2,body:0xe9e9e9,dark:0xcbb9a6},
+  cow:     {half:0.45,h:1.25,hp:5,speed:1.1,body:0x6e4a34,dark:0x4d3323},
+  chicken: {half:0.22,h:0.6,hp:2,speed:1.5,body:0xf5f5f5,dark:0xe8b93c},
+  zombie:  {half:0.3,h:1.9,hp:24,speed:2.1,body:0x3e8948,dark:0x2c6a35},   // 다이아 검(6)으로 4방
+  skeleton:{half:0.3,h:1.9,hp:24,speed:1.9,body:0xd6d6d6,dark:0xa8a8a8}
+};
+const HOSTILE=new Set(['zombie','skeleton']);
+function makeEntityModel(type){
+  const D=ENT_DEF[type], g=new THREE.Group();
+  const bodyM=colorMat(D.body), darkM=colorMat(D.dark), blackM=colorMat(0x111111);
+  const legs=[];
+  if(type==='zombie'){
+    g.add(box(0.5,0.7,0.28,bodyM,0,1.05,0));                 // 몸통
+    const head=box(0.45,0.45,0.45,bodyM,0,1.65,0);
+    head.add(box(0.08,0.08,0.05,blackM,-0.11,0.05,-0.23));
+    head.add(box(0.08,0.08,0.05,blackM,0.11,0.05,-0.23));
+    g.add(head);
+    g.add(box(0.16,0.16,0.6,bodyM,-0.34,1.3,-0.22));         // 앞으로 뻗은 팔
+    g.add(box(0.16,0.16,0.6,bodyM,0.34,1.3,-0.22));
+    const l1=box(0.18,0.7,0.18,darkM,-0.13,0.35,0), l2=box(0.18,0.7,0.18,darkM,0.13,0.35,0);
+    g.add(l1); g.add(l2); legs.push(l1,l2);
+  } else if(type==='skeleton'){
+    g.add(box(0.42,0.66,0.2,bodyM,0,1.05,0));                // 갈비 몸통
+    g.add(box(0.44,0.06,0.22,darkM,0,1.0,0));
+    g.add(box(0.44,0.06,0.22,darkM,0,1.15,0));
+    const head=box(0.42,0.42,0.42,bodyM,0,1.62,0);
+    head.add(box(0.09,0.09,0.05,blackM,-0.1,0.04,-0.21));
+    head.add(box(0.09,0.09,0.05,blackM,0.1,0.04,-0.21));
+    head.add(box(0.16,0.04,0.05,blackM,0,-0.12,-0.21));      // 입
+    g.add(head);
+    g.add(box(0.12,0.12,0.55,bodyM,-0.28,1.32,-0.2));        // 활 든 팔
+    g.add(box(0.12,0.12,0.55,bodyM,0.28,1.32,-0.2));
+    g.add(box(0.06,0.55,0.06,colorMat(0x7a4f26),0.28,1.32,-0.5)); // 활
+    const l1=box(0.14,0.7,0.14,bodyM,-0.12,0.35,0), l2=box(0.14,0.7,0.14,bodyM,0.12,0.35,0);
+    g.add(l1); g.add(l2); legs.push(l1,l2);
+  } else if(type==='chicken'){
+    g.add(box(0.4,0.35,0.45,bodyM,0,0.35,0));
+    const head=box(0.22,0.28,0.22,bodyM,0,0.62,-0.22);
+    head.add(box(0.1,0.06,0.12,darkM,0,-0.05,-0.15));        // 부리
+    head.add(box(0.05,0.05,0.03,blackM,-0.07,0.05,-0.11));
+    head.add(box(0.05,0.05,0.03,blackM,0.07,0.05,-0.11));
+    g.add(head);
+    const l1=box(0.06,0.2,0.06,darkM,-0.09,0.1,0), l2=box(0.06,0.2,0.06,darkM,0.09,0.1,0);
+    g.add(l1); g.add(l2); legs.push(l1,l2);
+  } else {
+    const bw=type==='pig'?0.62:0.72, bh=type==='pig'?0.5:0.6, bl=type==='pig'?0.95:1.1;
+    const by=type==='pig'?0.55:0.7;
+    g.add(box(bw,bh,bl,bodyM,0,by,0));
+    const head=box(0.45,0.42,0.42,type==='sheep'?darkM:bodyM,0,by+0.15,-bl/2-0.15);
+    head.add(box(0.06,0.06,0.04,blackM,-0.11,0.03,-0.22));
+    head.add(box(0.06,0.06,0.04,blackM,0.11,0.03,-0.22));
+    if(type==='pig') head.add(box(0.18,0.12,0.06,darkM,0,-0.08,-0.22));
+    if(type==='sheep') head.add(box(0.5,0.35,0.3,bodyM,0,0.12,0.15));  // 양털 모자
+    g.add(head);
+    const ly=(by-bh/2)/2, lh=by-bh/2;
+    [[-bw/2+0.1,-bl/2+0.12],[bw/2-0.1,-bl/2+0.12],[-bw/2+0.1,bl/2-0.12],[bw/2-0.1,bl/2-0.12]].forEach(([lx,lz])=>{
+      const l=box(0.16,lh,0.16,darkM,lx,ly,lz); g.add(l); legs.push(l);
+    });
+  }
+  g.userData.legs=legs;
+  return g;
+}
+function spawnEntity(type,x,z){
+  const y=surfaceY(x,z);
+  const D=ENT_DEF[type];
+  const e={ type,half:D.half,h:D.h,hp:D.hp,baseSpeed:D.speed,
+    pos:new THREE.Vector3(x,y+0.1,z), vel:new THREE.Vector3(),
+    yaw:Math.random()*Math.PI*2, dirX:0,dirZ:0,speed:0, timer:Math.random()*2,
+    walkT:0, group:makeEntityModel(type), atkCd:0, fleeT:0, dying:0 };
+  e.group.position.copy(e.pos);
+  scene.add(e.group);
+  entities.push(e);
+  return e;
+}
+// 초기 동물 스폰
+(function(){
+  const types=['pig','pig','pig','sheep','sheep','sheep','cow','cow','cow','chicken','chicken','chicken','pig','sheep'];
+  let placed=0, tries=0;
+  while(placed<types.length&&tries<500){
+    tries++;
+    const x=4+Math.random()*(SIZE-8), z=4+Math.random()*(SIZE-8);
+    const xi=Math.floor(x),zi=Math.floor(z);
+    if(getBlock(xi,heights[xi][zi],zi)!==GRASS) continue;
+    spawnEntity(types[placed],x,z); placed++;
+  }
+})();
+function igniteEntity(e){
+  if(e.burning||e.dying>0) return;
+  e.burning=true; e.burnAnim=0; e.burnDmgT=0;
+  const flame=new THREE.Mesh(
+    new THREE.BoxGeometry(e.half*2+0.3,e.h+0.2,e.half*2+0.3),
+    new THREE.MeshLambertMaterial({color:0xff7a1e,transparent:true,opacity:0.5,emissive:0xff5500,emissiveIntensity:0.9}));
+  flame.position.y=e.h/2+0.05;
+  e.group.add(flame); e.flame=flame;
+}
+function updateEntity(e,dt){
+  if(e.dying>0){
+    e.dying-=dt;
+    e.group.rotation.z=Math.min(Math.PI/2,(1-e.dying/0.8)*Math.PI/2);
+    if(e.dying<=0){ scene.remove(e.group); entities.splice(entities.indexOf(e),1); }
+    return;
+  }
+  if(e.burning){ // 아침 햇살에 불타는 중 🔥
+    e.burnAnim+=dt; e.burnDmgT+=dt;
+    if(e.flame) e.flame.scale.y=0.85+Math.sin(e.burnAnim*22)*0.25;
+    if(e.burnDmgT>0.45){ e.burnDmgT=0; e.hp-=1; if(e.hp<=0){ e.dying=0.8; return; } }
+  }
+  e.timer-=dt; e.atkCd-=dt; e.fleeT-=dt;
+  const distP=Math.hypot(player.pos.x-e.pos.x,player.pos.z-e.pos.z);
+  if(e.type==='zombie' && distP<26){
+    e.dirX=(player.pos.x-e.pos.x)/distP; e.dirZ=(player.pos.z-e.pos.z)/distP;
+    e.speed=e.baseSpeed;
+    // 근접 공격
+    if(distP<1.3 && Math.abs(player.pos.y-e.pos.y)<2 && e.atkCd<=0){
+      e.atkCd=1.1; damagePlayer(1); // 좀비 공격력 1
+      player.vel.x+=e.dirX*5; player.vel.z+=e.dirZ*5; player.vel.y=Math.max(player.vel.y,3);
+    }
+  } else if(e.type==='skeleton' && distP<26 && e.fleeT<=0){
+    const tx=(player.pos.x-e.pos.x)/distP, tz=(player.pos.z-e.pos.z)/distP;
+    if(distP>13){ e.dirX=tx; e.dirZ=tz; e.speed=e.baseSpeed; }        // 접근
+    else if(distP<7){ e.dirX=-tx; e.dirZ=-tz; e.speed=e.baseSpeed; }  // 거리 유지
+    else e.speed=0;                                                    // 조준
+    e.yaw=Math.atan2(-tx,-tz);
+    if(e.atkCd<=0 && distP<20){
+      const o={x:e.pos.x,y:e.pos.y+1.5,z:e.pos.z};
+      const pt={x:player.pos.x,y:player.pos.y+1.1,z:player.pos.z};
+      const dd={x:pt.x-o.x,y:pt.y-o.y,z:pt.z-o.z};
+      const dl=Math.hypot(dd.x,dd.y,dd.z)||1;
+      const nd={x:dd.x/dl,y:dd.y/dl,z:dd.z/dl};
+      if(!raycastVoxel(o,nd,dl)){ e.atkCd=2.4; shootArrow(o,nd,dl); }  // 시야 확보 시 발사
+    }
+  } else if(e.fleeT>0){
+    e.speed=e.baseSpeed*3;
+  } else if(e.timer<=0){
+    e.timer=1.5+Math.random()*2.5;
+    if(Math.random()<0.45){ e.speed=0; }
+    else{ const a=Math.random()*Math.PI*2; e.dirX=Math.sin(a); e.dirZ=Math.cos(a); e.speed=e.baseSpeed; }
+  }
+  // 물리
+  const inW=inWaterAt(e.pos.x,e.pos.y+0.3,e.pos.z);
+  if(inW) e.vel.y=1.8;
+  else e.vel.y=Math.max(e.vel.y+GRAVITY*dt,-30);
+  const vx=e.dirX*e.speed, vz=e.dirZ*e.speed;
+  let blocked=false;
+  let nx=Math.max(e.half+0.01,Math.min(SIZE-e.half-0.01,e.pos.x+vx*dt));
+  if(!collidesBox(nx,e.pos.y,e.pos.z,e.half,e.h)) e.pos.x=nx; else blocked=true;
+  let nz=Math.max(e.half+0.01,Math.min(SIZE-e.half-0.01,e.pos.z+vz*dt));
+  if(!collidesBox(e.pos.x,e.pos.y,nz,e.half,e.h)) e.pos.z=nz; else blocked=true;
+  const onG=collidesBox(e.pos.x,e.pos.y-0.05,e.pos.z,e.half,e.h);
+  if(blocked&&onG&&!inW) e.vel.y=7.2; // 오토 점프
+  const ny=e.pos.y+e.vel.y*dt;
+  if(collidesBox(e.pos.x,ny,e.pos.z,e.half,e.h)) e.vel.y=0;
+  else e.pos.y=ny;
+  if(e.pos.y<-20){ scene.remove(e.group); entities.splice(entities.indexOf(e),1); return; }
+  // 모델
+  if(e.speed>0){
+    e.walkT+=dt*e.speed*4;
+    e.yaw=Math.atan2(-e.dirX,-e.dirZ);
+  }
+  e.group.position.copy(e.pos);
+  e.group.rotation.y=e.yaw;
+  e.group.userData.legs.forEach((l,i)=>{ l.rotation.x=e.speed>0?Math.sin(e.walkT+(i%2)*Math.PI)*0.55:0; });
+}
+function hurtEntity(e,dmg,kx,kz){
+  e.hp-=dmg; sfx('hit');
+  e.fleeT=1.4; e.dirX=kx; e.dirZ=kz; e.speed=e.baseSpeed*3;
+  e.vel.y=4;
+  if(e.hp<=0&&e.dying<=0){
+    e.dying=0.8;
+    const meat=MEAT_OF[e.type];
+    if(meat) addItem(meat,1+(Math.random()<0.4?1:0)); // 고기 드롭
+  }
+}
+// 화살 발사체
+const projectiles=[];
+const arrowGeo=new THREE.BoxGeometry(0.07,0.07,0.55);
+const arrowMat=new THREE.MeshLambertMaterial({color:0xcbb79b});
+function shootArrow(o,nd,dist){
+  sfx('bow');
+  const sp=16, t=dist/sp;
+  const mesh=new THREE.Mesh(arrowGeo,arrowMat);
+  mesh.position.set(o.x,o.y,o.z);
+  scene.add(mesh);
+  projectiles.push({ pos:new THREE.Vector3(o.x,o.y,o.z),
+    vel:new THREE.Vector3(nd.x*sp, nd.y*sp+5.5*t, nd.z*sp), mesh, ttl:6 });
+}
+function updateProjectiles(dt){
+  for(const p of [...projectiles]){
+    p.ttl-=dt; p.vel.y-=11*dt;
+    p.pos.x+=p.vel.x*dt; p.pos.y+=p.vel.y*dt; p.pos.z+=p.vel.z*dt;
+    p.mesh.position.copy(p.pos);
+    p.mesh.lookAt(p.pos.x+p.vel.x,p.pos.y+p.vel.y,p.pos.z+p.vel.z);
+    let done=false;
+    // 플레이어 명중
+    const pl=player.pos;
+    if(Math.abs(p.pos.x-pl.x)<P_R+0.15 && Math.abs(p.pos.z-pl.z)<P_R+0.15 &&
+       p.pos.y>pl.y-0.1 && p.pos.y<pl.y+P_H+0.1){
+      damagePlayer(2);
+      const kl=Math.hypot(p.vel.x,p.vel.z)||1;
+      player.vel.x+=p.vel.x/kl*4; player.vel.z+=p.vel.z/kl*4;
+      done=true;
+    }
+    if(!done && isSolid(getBlock(Math.floor(p.pos.x),Math.floor(p.pos.y),Math.floor(p.pos.z)))) done=true; // 블록에 박힘
+    if(done||p.ttl<=0){ scene.remove(p.mesh); projectiles.splice(projectiles.indexOf(p),1); }
+  }
+}
+function rayEntity(o,d,maxT){
+  let best=null,bestT=maxT;
+  for(const e of entities){
+    if(e.dying>0) continue;
+    const min={x:e.pos.x-e.half,y:e.pos.y,z:e.pos.z-e.half};
+    const max={x:e.pos.x+e.half,y:e.pos.y+e.h,z:e.pos.z+e.half};
+    let tmin=0,tmax=bestT,ok=true;
+    for(const ax of ['x','y','z']){
+      if(Math.abs(d[ax])<1e-9){ if(o[ax]<min[ax]||o[ax]>max[ax]){ok=false;break;} continue; }
+      let t1=(min[ax]-o[ax])/d[ax], t2=(max[ax]-o[ax])/d[ax];
+      if(t1>t2){const tmp=t1;t1=t2;t2=tmp;}
+      tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2);
+      if(tmin>tmax){ok=false;break;}
+    }
+    if(ok&&tmin<bestT){ bestT=tmin; best=e; }
+  }
+  return best?{e:best,t:bestT}:null;
+}
+
+// ============================================================
+// 낮/밤 사이클
+// ============================================================
+const CYCLE=480; // 8분
+let dayTime=CYCLE*0.06;
+const C_DAY=new THREE.Color(0x87ceeb), C_SET=new THREE.Color(0xff9a5c), C_NIGHT=new THREE.Color(0x0b1026);
+const SUN_DAY=new THREE.Color(0xfff3d6), SUN_NIGHT=new THREE.Color(0x8899ff);
+const skyCol=new THREE.Color();
+function smoothstep(a,b,x){ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); }
+let zombieTimer=8;
+function updateDayNight(dt){
+  dayTime=(dayTime+dt)%CYCLE;
+  const ang=(dayTime/CYCLE)*Math.PI*2;
+  const e=Math.sin(ang);
+  const sd={x:Math.cos(ang)*0.6,y:e,z:0.35};
+  const k=smoothstep(-0.06,0.22,e);          // 낮 정도
+  const kset=smoothstep(-0.32,-0.05,e);      // 노을→밤
+  skyCol.copy(C_NIGHT).lerp(C_SET,kset).lerp(C_DAY,k);
+  scene.background.copy(skyCol);
+  scene.fog.color.copy(skyCol);
+  // 야간투시 기본 적용: 밤에도 세상이 잘 보이게 최소 밝기를 높게 유지
+  sun.intensity=0.38+0.5*k;
+  sun.color.copy(SUN_NIGHT).lerp(SUN_DAY,k);
+  hemi.intensity=0.7+0.15*k;
+  sun.position.set(sd.x*100,Math.max(e,0.05)*100,sd.z*100);
+  starMat.opacity=1-smoothstep(-0.2,0.05,e);
+  cloudMat.color.setScalar(0.35+0.65*k);
+  // 태양/달 스프라이트
+  const p=player.pos;
+  sunMesh.position.set(p.x+sd.x*300,e*300,p.z+sd.z*300);
+  moonMesh.position.set(p.x-sd.x*300,-e*300,p.z-sd.z*300);
+  sunMesh.lookAt(camera.position); moonMesh.lookAt(camera.position);
+  sunMesh.visible=e>-0.25; moonMesh.visible=e<0.25;
+  stars.position.set(p.x,0,p.z);
+  // 좀비 스폰/소멸
+  const night=e<-0.12;
+  const hCount=entities.filter(en=>HOSTILE.has(en.type)).length;
+  if(night){
+    zombieTimer-=dt;
+    if(zombieTimer<=0&&hCount<50){ // 밤에 최대 50마리
+      zombieTimer=1.2+Math.random()*1.6;
+      for(let s=0;s<2&&hCount+s<50;s++){
+        const a=Math.random()*Math.PI*2, r=14+Math.random()*16;
+        const x=Math.max(2,Math.min(SIZE-2,p.x+Math.cos(a)*r));
+        const z=Math.max(2,Math.min(SIZE-2,p.z+Math.sin(a)*r));
+        spawnEntity(Math.random()<0.5?'zombie':'skeleton',x,z);
+      }
+    }
+  } else {
+    for(const en of entities) if(HOSTILE.has(en.type)) igniteEntity(en); // 아침 → 몬스터 발화
+  }
+  return k;
+}
+
+// ============================================================
+// 체력 / HUD
+// ============================================================
+const heartImgs=(function(){
+  function draw(mode){
+    const c=document.createElement('canvas'); c.width=8; c.height=8;
+    const ctx=c.getContext('2d');
+    const P=[[1,0],[2,0],[4,0],[5,0],[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],
+             [0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[1,3],[2,3],[3,3],[4,3],[5,3],
+             [2,4],[3,4],[4,4],[3,5]];
+    for(const [x,y] of P){
+      let col='#3a3a3a';
+      if(mode==='full') col='#e02f2f';
+      else if(mode==='half') col=x<=3?'#e02f2f':'#3a3a3a';
+      ctx.fillStyle=col; ctx.fillRect(x,y+1,1,1);
+    }
+    return c.toDataURL();
+  }
+  return {full:draw('full'),half:draw('half'),empty:draw('empty')};
+})();
+const heartsEl=document.getElementById('hearts');
+function renderHearts(){
+  let html='';
+  for(let i=0;i<10;i++){
+    const v=player.hp-i*2;
+    html+=`<img src="${v>=2?heartImgs.full:v===1?heartImgs.half:heartImgs.empty}">`;
+  }
+  heartsEl.innerHTML=html;
+}
+// 배고픔 (닭다리) 아이콘
+const foodImgs=(function(){
+  function draw(mode){
+    const c=document.createElement('canvas'); c.width=8; c.height=8;
+    const ctx=c.getContext('2d');
+    const MEAT=[[3,0],[4,0],[5,0],[2,1],[3,1],[4,1],[5,1],[6,1],[2,2],[3,2],[4,2],[5,2],[6,2],[3,3],[4,3],[5,3]];
+    const BONE=[[2,4],[3,4],[1,5],[2,5],[0,6],[1,6]];
+    for(const [x,y] of MEAT){
+      ctx.fillStyle=mode==='empty'?'#3a3a3a':(mode==='half'&&x>3)?'#3a3a3a':'#c07a2e';
+      ctx.fillRect(x,y+1,1,1);
+    }
+    for(const [x,y] of BONE){
+      ctx.fillStyle=mode==='empty'?'#4a4a4a':(mode==='half'&&x>3)?'#4a4a4a':'#f2ead8';
+      ctx.fillRect(x,y+1,1,1);
+    }
+    return c.toDataURL();
+  }
+  return {full:draw('full'),half:draw('half'),empty:draw('empty')};
+})();
+const hungerEl=document.getElementById('hunger');
+function renderHunger(){
+  let html='';
+  for(let i=0;i<10;i++){
+    const v=Math.ceil(player.hunger)-i*2;
+    html+=`<img src="${v>=2?foodImgs.full:v===1?foodImgs.half:foodImgs.empty}">`;
+  }
+  hungerEl.innerHTML=html;
+}
+const armorEl=document.getElementById('armorLine');
+function renderArmor(){
+  armorEl.textContent=player.armor
+    ? `🛡 ${BLOCK_NAMES[player.armor]} 장착 · 방어도 ${ARMOR_DEF[player.armor]} (피해 ${ARMOR_DEF[player.armor]*4}% 감소)` : '';
+}
+const bubblesEl=document.getElementById('bubbles');
+function renderBubbles(){
+  const n=Math.max(0,Math.ceil(player.air));
+  bubblesEl.innerHTML=headInWater()||n<10?'<span></span>'.repeat(n):'';
+}
+let lastDamageT=-99, regenT=0, dead=false;
+const damageEl=document.getElementById('damage');
+function damagePlayer(d,pierce){
+  if(dead||d<=0) return;
+  if(!pierce&&player.armor) d=Math.max(1,Math.round(d*(1-ARMOR_DEF[player.armor]*0.04))); // 방어도: 1당 4% 감소
+  player.hp=Math.max(0,player.hp-d);
+  lastDamageT=performance.now()/1000;
+  sfx('hurt'); renderHearts();
+  damageEl.style.opacity='1';
+  setTimeout(()=>damageEl.style.opacity='0',120);
+  if(player.hp<=0) die();
+}
+function die(){
+  dead=true;
+  // 죽으면 아이템 전부 소실
+  inv.clear();
+  HOTBAR_ITEMS.fill(null);
+  player.armor=null;
+  renderHotbar(); renderArmor();
+  document.getElementById('death').style.display='flex';
+  setTimeout(()=>{
+    player.pos.copy(spawnPos); player.vel.set(0,0,0);
+    player.hp=20; player.air=10; player.hunger=20; player.flying=false;
+    renderHearts(); renderBubbles(); renderHunger();
+    document.getElementById('death').style.display='none';
+    dead=false;
+  },2200);
+}
+
+// ============================================================
+// 입력
+// ============================================================
+const keys={};
+let locked=false, invOpen=false, lastSpaceT=0;
+const overlay=document.getElementById('overlay');
+const invEl=document.getElementById('inv');
+
+document.addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(e.code.startsWith('Digit')){
+    const n=parseInt(e.code.slice(5));
+    if(n>=1&&n<=9) selectSlot(n-1);
+  }
+  if(e.code==='KeyE'&&(locked||invOpen)) toggleInv();
+});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+overlay.addEventListener('click',()=>canvas.requestPointerLock());
+document.addEventListener('pointerlockchange',()=>{
+  locked=document.pointerLockElement===canvas;
+  if(!locked){ mining.active=false; mining.key=null; mining.progress=0; }
+  overlay.style.display=(locked||invOpen)?'none':'flex';
+  document.getElementById('crosshair').style.display=locked?'block':'none';
+  document.getElementById('hud').style.display='flex';
+  document.getElementById('info').style.display='block';
+});
+document.addEventListener('mousemove',e=>{
+  if(!locked) return;
+  player.yaw-=e.movementX*0.0024;
+  player.pitch-=e.movementY*0.0024;
+  player.pitch=Math.max(-Math.PI/2+0.01,Math.min(Math.PI/2-0.01,player.pitch));
+});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('wheel',e=>{
+  if(!locked) return;
+  selectSlot((selectedSlot+(e.deltaY>0?1:-1)+9)%9);
+});
+function toggleInv(){
+  invOpen=!invOpen;
+  invEl.style.display=invOpen?'flex':'none';
+  if(invOpen){ renderInvPanel(); document.exitPointerLock(); }
+  else canvas.requestPointerLock();
+}
+
+// ============================================================
+// 복셀 레이캐스트 (DDA)
+// ============================================================
+function raycastVoxel(origin,dir,maxDist){
+  let x=Math.floor(origin.x),y=Math.floor(origin.y),z=Math.floor(origin.z);
+  const stepX=dir.x>=0?1:-1,stepY=dir.y>=0?1:-1,stepZ=dir.z>=0?1:-1;
+  const tDX=dir.x!==0?Math.abs(1/dir.x):Infinity;
+  const tDY=dir.y!==0?Math.abs(1/dir.y):Infinity;
+  const tDZ=dir.z!==0?Math.abs(1/dir.z):Infinity;
+  let tMX=dir.x!==0?((stepX>0?x+1-origin.x:origin.x-x)*tDX):Infinity;
+  let tMY=dir.y!==0?((stepY>0?y+1-origin.y:origin.y-y)*tDY):Infinity;
+  let tMZ=dir.z!==0?((stepZ>0?z+1-origin.z:origin.z-z)*tDZ):Infinity;
+  let face=[0,0,0],t=0;
+  for(let i=0;i<220;i++){
+    const b=getBlock(x,y,z);
+    if(b!==undefined&&b!==WATER&&t>0) return {x,y,z,face,type:b,t};
+    if(tMX<tMY&&tMX<tMZ){ t=tMX; tMX+=tDX; x+=stepX; face=[-stepX,0,0]; }
+    else if(tMY<tMZ){ t=tMY; tMY+=tDY; y+=stepY; face=[0,-stepY,0]; }
+    else { t=tMZ; tMZ+=tDZ; z+=stepZ; face=[0,0,-stepZ]; }
+    if(t>maxDist) return null;
+  }
+  return null;
+}
+function getLookDir(){
+  return new THREE.Vector3(
+    -Math.sin(player.yaw)*Math.cos(player.pitch),
+    Math.sin(player.pitch),
+    -Math.cos(player.yaw)*Math.cos(player.pitch));
+}
+function eyePos(){ return new THREE.Vector3(player.pos.x,player.pos.y+EYE,player.pos.z); }
+
+// ============================================================
+// 인벤토리 / 채굴 / 조합 (야생 모드)
+// ============================================================
+const inv=new Map(); // 아이템 → 개수
+function countOf(t){ return inv.get(t)||0; }
+function addItem(t,n){
+  inv.set(t,countOf(t)+n);
+  if(!HOTBAR_ITEMS.includes(t)){
+    const empty=HOTBAR_ITEMS.indexOf(null);
+    if(empty>=0) HOTBAR_ITEMS[empty]=t;
+  }
+  renderHotbar(); if(invOpen) renderInvPanel();
+}
+function removeItem(t,n){
+  const c=countOf(t)-n;
+  if(c<=0) inv.delete(t); else inv.set(t,c);
+  renderHotbar(); if(invOpen) renderInvPanel();
+}
+function dropOf(t){ return t===GRASS?DIRT:t; }
+const STONE_FAMILY=new Set([STONE,DEEPSLATE,COAL_ORE,IRON_ORE,DIAMOND_ORE,GOLD_ORE,NETHERITE_ORE,BRICK]);
+function hardness(t){
+  if(PLANTS.has(t)) return 0.05;
+  if(t===LEAVES) return 0.25;
+  if(t===GLASS) return 0.3;
+  if(t===DIRT||t===SAND||t===GRASS||t===SNOW) return 0.7;
+  if(t===LOG||t===PLANK||t===CACTUS) return 1.4;
+  if(t===GLOWSTONE) return 1.0;
+  if(t===NETHERITE_ORE) return 5.0;
+  if(STONE_FAMILY.has(t)) return 3.0;
+  if(t===BEDROCK) return Infinity;
+  return 1;
+}
+function mineTimeFor(t){
+  let h=hardness(t);
+  const tool=TOOLS[HOTBAR_ITEMS[selectedSlot]];
+  if(tool&&tool.pick&&STONE_FAMILY.has(t)) h*=tool.pick;
+  return h;
+}
+const RECIPES=[
+  {in:[[LOG,1]],out:[PLANK,4]},
+  {in:[[PLANK,2]],out:[STICK,4]},
+  {in:[[PLANK,3],[STICK,2]],out:[WOOD_PICK,1]},
+  {in:[[STONE,3],[STICK,2]],out:[STONE_PICK,1]},
+  {in:[[IRON_ORE,3],[STICK,2]],out:[IRON_PICK,1]},
+  {in:[[GOLD_ORE,3],[STICK,2]],out:[GOLD_PICK,1]},
+  {in:[[DIAMOND_ORE,3],[STICK,2]],out:[DIA_PICK,1]},
+  {in:[[PLANK,2],[STICK,1]],out:[WOOD_SWORD,1]},
+  {in:[[STONE,2],[STICK,1]],out:[STONE_SWORD,1]},
+  {in:[[DIAMOND_ORE,2],[STICK,1]],out:[DIA_SWORD,1]},
+  {in:[[GOLD_ORE,8]],out:[GOLD_ARMOR,1]},
+  {in:[[IRON_ORE,8]],out:[IRON_ARMOR,1]},
+  {in:[[DIAMOND_ORE,8]],out:[DIA_ARMOR,1]},
+  {in:[[NETHERITE_ORE,4],[DIA_ARMOR,1]],out:[NETH_ARMOR,1]},
+  {in:[[SAND,1]],out:[GLASS,1]},
+  {in:[[STONE,4]],out:[BRICK,4]}
+];
+function canCraft(r){ return r.in.every(([t,n])=>countOf(t)>=n); }
+function craft(r){
+  if(!canCraft(r)) return false;
+  r.in.forEach(([t,n])=>removeItem(t,n));
+  addItem(r.out[0],r.out[1]);
+  // 장착 중이던 갑옷이 재료로 소모됐으면 해제
+  if(player.armor&&countOf(player.armor)===0) player.armor=null;
+  // 더 좋은 갑옷을 만들면 자동 장착
+  const a=ARMOR_DEF[r.out[0]];
+  if(a&&(!player.armor||a>ARMOR_DEF[player.armor])) player.armor=r.out[0];
+  renderArmor();
+  sfx('pop');
+  return true;
+}
+
+const mining={active:false,key:null,progress:0};
+let attackCd=0;
+const mineBar=document.getElementById('mineBar');
+const mineBarFill=mineBar.querySelector('i');
+
+function doBreak(hit){
+  setBlock(hit.x,hit.y,hit.z,AIR);
+  addItem(dropOf(hit.type),1);
+  const above=getBlock(hit.x,hit.y+1,hit.z);
+  if(PLANTS.has(above)){ setBlock(hit.x,hit.y+1,hit.z,AIR); addItem(above,1); }
+  sfx('break');
+  rebuildWorld();
+  mining.key=null; mining.progress=0;
+}
+
+document.addEventListener('mousedown',e=>{
+  if(!locked||dead) return;
+  const o=eyePos(), d=getLookDir();
+  const hit=raycastVoxel(o,d,6);
+  if(e.button===0){
+    // 엔티티 공격 우선
+    const eh=rayEntity(o,d,hit?hit.t:4.5);
+    if(eh&&eh.t<=4.5&&attackCd<=0){
+      attackCd=0.4;
+      const dmg=(TOOLS[HOTBAR_ITEMS[selectedSlot]]||{}).atk||1;
+      const dx=eh.e.pos.x-player.pos.x, dz=eh.e.pos.z-player.pos.z;
+      const dl=Math.hypot(dx,dz)||1;
+      hurtEntity(eh.e,dmg,dx/dl,dz/dl);
+      return;
+    }
+    mining.active=true; mining.key=null; mining.progress=0;
+  } else if(e.button===2){
+    const t=HOTBAR_ITEMS[selectedSlot];
+    // 음식이면 먹기
+    if(FOOD_DEF[t]){
+      if(countOf(t)>0&&player.hunger<20){
+        player.hunger=Math.min(20,player.hunger+FOOD_DEF[t]);
+        removeItem(t,1); sfx('eat'); renderHunger();
+      }
+      return;
+    }
+    if(!hit) return;
+    if(!isBlockItem(t)||countOf(t)<1) return;
+    let px,py,pz;
+    if(PLANTS.has(hit.type)){ px=hit.x; py=hit.y; pz=hit.z; } // 풀 위에 설치하면 교체
+    else { px=hit.x+hit.face[0]; py=hit.y+hit.face[1]; pz=hit.z+hit.face[2]; }
+    const existing=getBlock(px,py,pz);
+    if(existing!==undefined&&existing!==WATER&&!PLANTS.has(existing)) return;
+    // 식물은 흙 위에만
+    if(PLANTS.has(t)){
+      const below=getBlock(px,py-1,pz);
+      if(below!==GRASS&&below!==DIRT) return;
+    }
+    if(isSolid(t)){
+      const p=player.pos;
+      const ovX=px+1>p.x-P_R&&px<p.x+P_R, ovY=py+1>p.y&&py<p.y+P_H, ovZ=pz+1>p.z-P_R&&pz<p.z+P_R;
+      if(ovX&&ovY&&ovZ) return;
+    }
+    setBlock(px,py,pz,t);
+    removeItem(t,1);
+    sfx('place');
+    rebuildWorld();
+  }
+});
+document.addEventListener('mouseup',e=>{
+  if(e.button===0){ mining.active=false; mining.key=null; mining.progress=0; }
+});
+
+// ============================================================
+// 핫바 / 인벤토리 UI
+// ============================================================
+let selectedSlot=0;
+const hotbarEl=document.getElementById('hotbar');
+const thumbCache={};
+const thumbURL=t=>{ if(!thumbCache[t]) thumbCache[t]=THUMB[t].image.toDataURL(); return thumbCache[t]; };
+function renderHotbar(){
+  hotbarEl.innerHTML='';
+  HOTBAR_ITEMS.forEach((t,i)=>{
+    const div=document.createElement('div');
+    div.className='slot'+(i===selectedSlot?' active':'');
+    if(t!==null){
+      div.style.backgroundImage=`url(${thumbURL(t)})`;
+      const c=countOf(t);
+      div.innerHTML=`<span class="num">${i+1}</span><span class="name">${BLOCK_NAMES[t]}</span>`+
+        (TOOLS[t]&&c<=1?'':`<span class="cnt" style="color:${c>0?'#fff':'#f66'}">${c}</span>`);
+    } else {
+      div.innerHTML=`<span class="num">${i+1}</span>`;
+    }
+    hotbarEl.appendChild(div);
+  });
+}
+function selectSlot(i){ selectedSlot=i; renderHotbar(); }
+function renderInvPanel(){
+  const grid=document.getElementById('invGrid');
+  grid.innerHTML='';
+  if(inv.size===0){
+    grid.innerHTML='<div style="grid-column:1/-1;color:#999;text-align:center;padding:14px;font-size:13px">아직 아이템이 없어요 — 나무를 캐보세요! (좌클릭 꾹)</div>';
+  }
+  for(const [t,c] of inv){
+    if(c<=0) continue;
+    const div=document.createElement('div');
+    const equipped=player.armor===t;
+    div.className='item';
+    if(equipped) div.style.borderColor='#7ec850';
+    div.style.backgroundImage=`url(${thumbURL(t)})`;
+    div.innerHTML=`<b>${c}</b><span>${BLOCK_NAMES[t]}${equipped?' ✔':''}</span>`;
+    if(ARMOR_DEF[t]){
+      div.title='클릭: 갑옷 장착';
+      div.addEventListener('click',()=>{ player.armor=t; renderArmor(); renderInvPanel(); sfx('pop'); });
+    } else {
+      div.title='클릭: 핫바에 배치';
+      div.addEventListener('click',()=>{ HOTBAR_ITEMS[selectedSlot]=t; renderHotbar(); });
+    }
+    grid.appendChild(div);
+  }
+  const rl=document.getElementById('recipeList');
+  rl.innerHTML='';
+  RECIPES.forEach(r=>{
+    const ok=canCraft(r);
+    const ins=r.in.map(([t,n])=>`${BLOCK_NAMES[t]}×${n}`).join(' + ');
+    const row=document.createElement('div');
+    row.className='recipe'+(ok?'':' off');
+    row.innerHTML=`<span class="ric" style="background-image:url(${thumbURL(r.out[0])})"></span>
+      <span class="rtxt">${ins} → <b>${BLOCK_NAMES[r.out[0]]}×${r.out[1]}</b></span>
+      <button ${ok?'':'disabled'}>조합</button>`;
+    row.querySelector('button').addEventListener('click',()=>craft(r));
+    rl.appendChild(row);
+  });
+}
+renderHotbar(); renderHearts(); renderBubbles(); renderHunger(); renderArmor();
+
+// ============================================================
+// 게임 루프
+// ============================================================
+let lastTime=performance.now(), airTick=0, fovCur=72, hungerT=0, starveT=0;
+function update(dt){
+  if(dead) return;
+  const swimming=bodyInWater();
+  const sprinting=(keys['ShiftLeft']||keys['ShiftRight'])&&!swimming&&player.hunger>6;
+  const speed=(sprinting?6.2:4.3)*(swimming?0.55:1);
+  attackCd-=dt;
+
+  let fx=0,fz=0;
+  if(keys['KeyW'])fz-=1; if(keys['KeyS'])fz+=1;
+  if(keys['KeyA'])fx-=1; if(keys['KeyD'])fx+=1;
+  const len=Math.hypot(fx,fz);
+  if(len>0){fx/=len;fz/=len;}
+  const sin=Math.sin(player.yaw),cos=Math.cos(player.yaw);
+  const vx=(fx*cos+fz*sin)*speed, vz=(fz*cos-fx*sin)*speed;
+
+  if(swimming){
+    player.vel.y+=GRAVITY*0.14*dt;
+    if(keys['Space']) player.vel.y=4.2;
+    player.vel.y=Math.max(player.vel.y,-3.2);
+  } else {
+    player.vel.y+=GRAVITY*dt;
+    if(keys['Space']&&player.onGround){ player.vel.y=JUMP_V; player.onGround=false; }
+  }
+  player.vel.y=Math.max(player.vel.y,-40);
+  // 넉백 감쇠
+  player.vel.x*=Math.pow(0.02,dt); player.vel.z*=Math.pow(0.02,dt);
+
+  const p=player.pos;
+  let nx=Math.max(P_R+0.001,Math.min(SIZE-P_R-0.001,p.x+(vx+player.vel.x)*dt));
+  if(!collidesBox(nx,p.y,p.z,P_R,P_H)) p.x=nx;
+  let nz=Math.max(P_R+0.001,Math.min(SIZE-P_R-0.001,p.z+(vz+player.vel.z)*dt));
+  if(!collidesBox(p.x,p.y,nz,P_R,P_H)) p.z=nz;
+  const vyBefore=player.vel.y;
+  const ny=p.y+player.vel.y*dt;
+  if(collidesBox(p.x,ny,p.z,P_R,P_H)){
+    if(player.vel.y<0){
+      player.onGround=true;
+      if(!swimming&&vyBefore<-13) damagePlayer(Math.round((-vyBefore-13)*0.7));
+    }
+    player.vel.y=0;
+  } else { p.y=ny; player.onGround=false; }
+  if(p.y<-20){ p.copy(spawnPos); player.vel.set(0,0,0); }
+
+  // 산소
+  if(headInWater()){
+    player.air-=dt; airTick+=dt;
+    if(player.air<=0&&airTick>1){ airTick=0; damagePlayer(2,true); }
+    renderBubbles();
+  } else if(player.air<10){ player.air=10; renderBubbles(); }
+  // 배고픔 감소 (달리면 3배)
+  hungerT+=dt*((sprinting&&len>0)?3:1);
+  if(hungerT>22){ hungerT=0;
+    if(player.hunger>0){ player.hunger=Math.max(0,player.hunger-1); renderHunger(); }
+  }
+  // 굶주림 데미지 (1칸까지만)
+  if(player.hunger<=0){
+    starveT+=dt;
+    if(starveT>4){ starveT=0; if(player.hp>1) damagePlayer(1,true); }
+  } else starveT=0;
+  // 재생 (배부를 때만, 배고픔 소모)
+  regenT+=dt;
+  const nowS=performance.now()/1000;
+  if(regenT>3.5&&player.hp<20&&player.hunger>=14&&nowS-lastDamageT>5){
+    regenT=0; player.hp=Math.min(20,player.hp+1);
+    player.hunger=Math.max(0,player.hunger-0.5);
+    renderHearts(); renderHunger();
+  }
+
+  // 카메라
+  camera.position.copy(eyePos());
+  camera.rotation.order='YXZ';
+  camera.rotation.y=player.yaw;
+  camera.rotation.x=player.pitch;
+  const fovT=(sprinting&&len>0)?80:72;
+  fovCur+=(fovT-fovCur)*Math.min(1,dt*8);
+  camera.fov=fovCur; camera.updateProjectionMatrix();
+
+  // 타겟 하이라이트 + 채굴 진행
+  const hit=raycastVoxel(eyePos(),getLookDir(),6);
+  if(hit){ highlight.visible=true; highlight.position.set(hit.x+0.5,hit.y+0.5,hit.z+0.5); }
+  else highlight.visible=false;
+  if(mining.active&&hit&&hit.type!==BEDROCK){
+    const hk=hit.x+','+hit.y+','+hit.z;
+    if(mining.key!==hk){ mining.key=hk; mining.progress=0; }
+    mining.progress+=dt;
+    const need=mineTimeFor(hit.type);
+    const pr=Math.min(1,mining.progress/need);
+    highlight.material.color.setRGB(pr,pr*0.85,0);
+    mineBar.style.display='block';
+    mineBarFill.style.width=(pr*100)+'%';
+    if(mining.progress>=need) doBreak(hit);
+  } else {
+    highlight.material.color.setRGB(0,0,0);
+    mineBar.style.display='none';
+    if(!hit){ mining.key=null; mining.progress=0; }
+  }
+
+  // 엔티티 & 화살
+  for(const e of [...entities]) updateEntity(e,dt);
+  updateProjectiles(dt);
+
+  // 구름
+  for(const c of clouds){ c.position.x+=dt*0.6; if(c.position.x>SIZE*1.4) c.position.x=-SIZE*0.4; }
+
+  const biome=biomes[Math.max(0,Math.min(SIZE-1,Math.floor(p.x)))][Math.max(0,Math.min(SIZE-1,Math.floor(p.z)))];
+  const bName={plains:'평원',forest:'숲',desert:'사막',mtn:'산악'}[biome];
+  const dayF=dayTime/CYCLE;
+  const clock=dayF<0.5?'☀':'☾';
+  document.getElementById('info').textContent=
+    `XYZ: ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)} · ${bName} ${clock} · 야간투시 ON`;
+}
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min((now-lastTime)/1000,0.05);
+  lastTime=now;
+  updateDayNight(dt);
+  if(locked) update(dt);
+  else if(!invOpen){
+    const t=now*0.0001;
+    camera.position.set(SIZE/2+Math.sin(t)*30,26,SIZE/2+Math.cos(t)*30);
+    camera.lookAt(SIZE/2,12,SIZE/2);
+  }
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(loop);
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+</script>
+</body>
+</html>
